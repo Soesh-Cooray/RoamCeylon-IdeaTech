@@ -3,7 +3,7 @@ name: Sync Fork
 on:
   schedule:
     - cron: '*/30 * * * *' # every 30 minutes
-  workflow_dispatch:       # allows manual trigger from the Actions tab
+  workflow_dispatch:       # manual trigger from the Actions tab
 
 permissions:
   contents: write
@@ -13,10 +13,16 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Sync main with upstream
+        id: sync
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh api \
-            --method POST \
-            repos/${{ github.repository }}/merge-upstream \
-            -f branch=main
+          MSG=$(gh api --method POST repos/${{ github.repository }}/merge-upstream -f branch=main --jq '.message')
+          echo "$MSG"
+          if echo "$MSG" | grep -qi "successfully fetched"; then
+            echo "updated=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Trigger Vercel deploy
+        if: steps.sync.outputs.updated == 'true'
+        run: curl -fsS -X POST "${{ secrets.VERCEL_DEPLOY_HOOK_URL }}"
