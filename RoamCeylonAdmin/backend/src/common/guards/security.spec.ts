@@ -203,6 +203,65 @@ describe('Security Guards & Authorization Controls', () => {
       ).rejects.toThrow('This phone number is already in use by another account.');
     });
 
+    it('soft-deletes adminUser and disables Nhost auth.users row in AdminUsersService.deleteProfile', async () => {
+      const prismaMock = {
+        adminUser: {
+          update: jest.fn().mockResolvedValue({ id: 'u-del-1', deletedAt: new Date() }),
+        },
+        $executeRaw: jest.fn().mockResolvedValue(1),
+      };
+      const service = new AdminUsersService(prismaMock as never);
+
+      await expect(service.deleteProfile('u-del-1')).resolves.toEqual({
+        success: true,
+      });
+      expect(prismaMock.adminUser.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: 'u-del-1' },
+          data: { deletedAt: expect.any(Date) },
+        }),
+      );
+      expect(prismaMock.$executeRaw).toHaveBeenCalledTimes(2);
+    });
+
+    it('blocks sync for a soft-deleted account with ForbiddenException', async () => {
+      const prismaMock = {
+        adminUser: {
+          findUnique: jest.fn().mockResolvedValue({
+            id: 'u-soft',
+            email: 'soft@example.com',
+            role: 'hotel_manager',
+            deletedAt: new Date(),
+          }),
+          update: jest.fn(),
+        },
+      };
+      const service = new AdminUsersService(prismaMock as never);
+
+      await expect(
+        service.sync('u-soft', { email: 'soft@example.com', role: 'hotel_manager' }),
+      ).rejects.toThrow(ForbiddenException);
+    });
+
+    it('permanently deletes both adminUser and Nhost auth.users row in permanentlyDeleteProfile', async () => {
+      const prismaMock = {
+        adminUser: {
+          findUnique: jest.fn().mockResolvedValue({ id: 'u-perm-1', deletedAt: new Date() }),
+          delete: jest.fn().mockResolvedValue({ id: 'u-perm-1' }),
+        },
+        $executeRaw: jest.fn().mockResolvedValue(1),
+      };
+      const service = new AdminUsersService(prismaMock as never);
+
+      await expect(service.permanentlyDeleteProfile('u-perm-1')).resolves.toEqual({
+        success: true,
+      });
+      expect(prismaMock.adminUser.delete).toHaveBeenCalledWith({
+        where: { id: 'u-perm-1' },
+      });
+      expect(prismaMock.$executeRaw).toHaveBeenCalledTimes(1);
+    });
+
     it('blocks already-approved partner from self-downgrading via VerificationService.submit', async () => {
       const prismaMock = {
         businessVerification: {
