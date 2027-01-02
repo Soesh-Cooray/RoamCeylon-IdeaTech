@@ -15,8 +15,13 @@ jobs:
       - name: Sync main with upstream
         id: sync
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.FORK_SYNC_TOKEN }}
         run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::error::FORK_SYNC_TOKEN is not configured. Add a PAT with contents and workflows write permissions."
+            exit 1
+          fi
+
           MSG=$(gh api --method POST repos/${{ github.repository }}/merge-upstream -f branch=main --jq '.message')
           echo "$MSG"
           if echo "$MSG" | grep -qi "successfully fetched"; then
